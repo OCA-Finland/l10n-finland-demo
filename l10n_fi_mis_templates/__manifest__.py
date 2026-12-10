@@ -32,6 +32,8 @@
     "data": [
         "data/mis_report_fi_bs.xml",
         "data/mis_report_fi_pl.xml",
+        "data/mis_report_fi_bs_accounts.xml",
+        "data/mis_report_fi_pl_accounts.xml",
         "data/mis_report_kpi_vat.xml",
     ],
     "external_dependencies": {"python": [], "bin": []},

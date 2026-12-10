@@ -1,9 +1,11 @@
 """Generate MIS balance sheet and P&L templates for l10n_fi_mis_templates.
 
-Writes data/mis_report_fi_bs.xml and data/mis_report_fi_pl.xml. The report
-structure and expressions are defined below; KPI descriptions are read from
-the Excel exports of the reports (columns kpi_ids/name and
-kpi_ids/description).
+Writes data/mis_report_fi_bs.xml and data/mis_report_fi_pl.xml, and their
+"(mukana tilit)" variants data/mis_report_fi_bs_accounts.xml and
+data/mis_report_fi_pl_accounts.xml, which list the accounts under each
+account row. The report structure and expressions are defined below; KPI
+descriptions are read from the Excel exports of the reports (columns
+kpi_ids/name and kpi_ids/description).
 
 Usage:
     python tools/generate_mis_templates.py \
@@ -67,15 +69,16 @@ DD = "details_double_indent"  # indent 2
 DTI = "details_triple_indent"  # indent 3
 
 
-# Row: (name, description, expression, style).
-# acc = account row, grp = sum of other rows; both render the same way
-# ("Display details by account" is off on every row).
+# Row: (name, description, expression, style, is_account_row).
+# acc = account row, grp = sum of other rows. In the base reports both render
+# the same way ("Display details by account" is off on every row); in the
+# "(mukana tilit)" variants the account rows list their accounts.
 def acc(name, desc, expr, style):
-    return (name, desc, expr, style)
+    return (name, desc, expr, style, True)
 
 
 def grp(name, desc, expr, style):
-    return (name, desc, expr, style)
+    return (name, desc, expr, style, False)
 
 
 BS = [
@@ -919,9 +922,17 @@ def check(rows):
                 assert ref in names, (name, ref)
 
 
-def kpis(prefix, report, rows):
+ACCOUNT_STYLE = "style_details_quadruple_indent"
+
+
+def kpis(prefix, report, rows, expand=False):
     out = []
-    for seq, (name, desc, expr, style) in enumerate(rows, start=1):
+    for seq, (name, desc, expr, style, is_acc) in enumerate(rows, start=1):
+        if expand and is_acc:
+            expand_xml = f"""<field name="auto_expand_accounts">true</field>
+        <field name="auto_expand_accounts_style_id" ref="{ACCOUNT_STYLE}" />"""
+        else:
+            expand_xml = '<field name="auto_expand_accounts">false</field>'
         out.append(f"""    <record id="kpi_{prefix}_{name}" model="mis.report.kpi">
         <field name="report_id" ref="{report}" />
         <field name="sequence">{seq * 10}</field>
@@ -929,7 +940,7 @@ def kpis(prefix, report, rows):
         <field name="description">{escape(desc)}</field>
         <field name="expression">{escape(expr)}</field>
         <field name="style_id" ref="{STYLES[style]}" />
-        <field name="auto_expand_accounts">false</field>
+        {expand_xml}
         <field name="type">num</field>
         <field name="compare_method">diff</field>
         <field name="accumulation_method">sum</field>
@@ -1002,6 +1013,42 @@ pl_xml = (
     + "</odoo>\n"
 )
 
+# "(mukana tilit)" variants: same rows, accounts listed under account rows.
+# Account detail rows get the report style merged with ACCOUNT_STYLE, so the
+# accounts are indented one level deeper than the deepest row.
+bs_acc = (
+    HEADER.format(src="Tase päivitetty v2.xlsx", mod=MOD)
+    + f"""    <record id="{ACCOUNT_STYLE}" model="mis.report.style">
+        <field name="name">PL/BS quadruple indented details</field>
+        <field name="indent_level_inherit">false</field>
+        <field name="indent_level">4</field>
+    </record>
+    <record id="report_fi_bs_accounts" model="mis.report">
+        <field name="name">Tase (mukana tilit)</field>
+        <field name="style_id" ref="mis_template_financial_report.style_default" />
+    </record>
+"""
+    + kpis("fi_bs_accounts", "report_fi_bs_accounts", BS, expand=True)
+    + "</odoo>\n"
+)
+
+pl_acc = (
+    HEADER.format(src="Tulos päivitetty v2.xlsx", mod=MOD)
+    + """    <record id="report_fi_pl_accounts" model="mis.report">
+        <field name="name">Tuloslaskelma (mukana tilit)</field>
+        <field name="style_id" ref="mis_template_financial_report.style_default" />
+    </record>
+"""
+    + kpis("fi_pl_accounts", "report_fi_pl_accounts", PL, expand=True)
+    + "</odoo>\n"
+)
+
 open(f"{OUT}/mis_report_fi_bs.xml", "w", encoding="utf-8").write(bs)
 open(f"{OUT}/mis_report_fi_pl.xml", "w", encoding="utf-8").write(pl_xml)
-sys.stdout.write(f"BS kpis {len(BS)} PL kpis {len(PL)}\n")
+open(f"{OUT}/mis_report_fi_bs_accounts.xml", "w", encoding="utf-8").write(bs_acc)
+open(f"{OUT}/mis_report_fi_pl_accounts.xml", "w", encoding="utf-8").write(pl_acc)
+n_bs = sum(r[4] for r in BS)
+n_pl = sum(r[4] for r in PL)
+sys.stdout.write(
+    f"BS kpis {len(BS)} PL kpis {len(PL)}; account rows BS {n_bs} PL {n_pl}\n"
+)
