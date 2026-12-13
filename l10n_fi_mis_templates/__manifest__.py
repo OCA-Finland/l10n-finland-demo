@@ -20,7 +20,7 @@
 {
     "name": "Profit & Loss / Balance sheet MIS templates subsections",
     "summary": "Add subsections for MIS templates",
-    "version": "18.0.0.2.0",
+    "version": "18.0.0.2.1",
     "category": "Localization",
     "website": "https://github.com/OCA/l10n-finland",
     "author": "Odoo Community Association (OCA), Futural",
